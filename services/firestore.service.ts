@@ -183,35 +183,41 @@ export async function adjustFirestoreStock(
   const item = snap.data() as HomeItem;
   const oldQty = item.quantity;
   const newQty = Math.max(0, oldQty + delta);
-  if (oldQty === newQty) return item;
+  if (oldQty === newQty) return { ...item, id: snap.id };
 
   const now = new Date().toISOString();
   const type: MovementType = delta > 0 ? "restock" : "consume";
-  const shouldFlagShopping = newQty <= item.minStockLevel;
+  const minLevel = item.minStockLevel ?? 1;
+  const shouldFlagShopping = newQty <= minLevel;
 
-  const updated: HomeItem = {
+  const updated = cleanFirestoreData({
     ...item,
+    id: item.id || snap.id,
     quantity: newQty,
-    isInShoppingList: item.isInShoppingList || shouldFlagShopping,
+    isInShoppingList: Boolean(item.isInShoppingList) || shouldFlagShopping,
     shoppingQuantity: item.shoppingQuantity || (item.targetStockLevel ? Math.max(1, item.targetStockLevel - newQty) : 1),
     lastRestockedAt: delta > 0 ? now : item.lastRestockedAt,
     lastUsedAt: delta < 0 ? now : item.lastUsedAt,
     updatedAt: now,
-  };
+  }) as HomeItem;
 
   await setDoc(ref, updated, { merge: true });
 
-  await recordFirestoreMovement(uid, {
-    itemId: item.id,
-    itemCode: item.code,
-    itemName: item.name,
-    type,
-    quantityBefore: oldQty,
-    quantityChange: delta,
-    quantityAfter: newQty,
-    unit: item.unit,
-    reason: reason || (delta > 0 ? "เติมสต๊อก" : "หยิบไปใช้งาน"),
-  });
+  try {
+    await recordFirestoreMovement(uid, {
+      itemId: updated.id,
+      itemCode: updated.code || "ITM-0001",
+      itemName: updated.name,
+      type,
+      quantityBefore: oldQty,
+      quantityChange: delta,
+      quantityAfter: newQty,
+      unit: updated.unit || "ชิ้น",
+      reason: reason || (delta > 0 ? "เติมสต๊อก" : "หยิบไปใช้งาน"),
+    });
+  } catch (err) {
+    console.warn("Movement logging warning:", err);
+  }
 
   return updated;
 }
@@ -230,13 +236,14 @@ export async function toggleFirestoreShopping(
   if (!snap.exists()) return undefined;
 
   const item = snap.data() as HomeItem;
-  const updated: HomeItem = {
+  const updated = cleanFirestoreData({
     ...item,
+    id: item.id || snap.id,
     isInShoppingList: inList,
     shoppingQuantity: quantityToBuy ?? item.shoppingQuantity ?? 1,
     isPurchased: false,
     updatedAt: new Date().toISOString(),
-  };
+  }) as HomeItem;
 
   await setDoc(ref, updated, { merge: true });
   return updated;
@@ -269,31 +276,37 @@ export async function markFirestoreOutOfStock(
   const item = snap.data() as HomeItem;
   const oldQty = item.quantity;
   const now = new Date().toISOString();
-  const buyQty = item.targetStockLevel || (item.minStockLevel > 0 ? item.minStockLevel + 1 : 1);
+  const minLevel = item.minStockLevel ?? 1;
+  const buyQty = item.targetStockLevel || (minLevel > 0 ? minLevel + 1 : 1);
 
-  const updated: HomeItem = {
+  const updated = cleanFirestoreData({
     ...item,
+    id: item.id || snap.id,
     quantity: 0,
     isInShoppingList: true,
     shoppingQuantity: buyQty,
     isPurchased: false,
     lastUsedAt: now,
     updatedAt: now,
-  };
+  }) as HomeItem;
 
   await setDoc(ref, updated, { merge: true });
 
-  await recordFirestoreMovement(uid, {
-    itemId: item.id,
-    itemCode: item.code,
-    itemName: item.name,
-    type: "consume",
-    quantityBefore: oldQty,
-    quantityChange: -oldQty,
-    quantityAfter: 0,
-    unit: item.unit,
-    reason: "แจ้งของหมดสต๊อก (พร้อมซื้อเพิ่ม)",
-  });
+  try {
+    await recordFirestoreMovement(uid, {
+      itemId: updated.id,
+      itemCode: updated.code || "ITM-0001",
+      itemName: updated.name,
+      type: "consume",
+      quantityBefore: oldQty,
+      quantityChange: -oldQty,
+      quantityAfter: 0,
+      unit: updated.unit || "ชิ้น",
+      reason: "แจ้งของหมดสต๊อก (พร้อมซื้อเพิ่ม)",
+    });
+  } catch (err) {
+    console.warn("Movement logging warning:", err);
+  }
 
   return updated;
 }
@@ -311,32 +324,38 @@ export async function quickRestockFirestoreItem(
 
   const item = snap.data() as HomeItem;
   const oldQty = item.quantity;
-  const target = item.targetStockLevel || Math.max(1, item.minStockLevel + 1);
+  const minLevel = item.minStockLevel ?? 1;
+  const target = item.targetStockLevel || Math.max(1, minLevel + 1);
   const now = new Date().toISOString();
 
-  const updated: HomeItem = {
+  const updated = cleanFirestoreData({
     ...item,
+    id: item.id || snap.id,
     quantity: target,
     isInShoppingList: false,
     shoppingQuantity: 1,
     isPurchased: false,
     lastRestockedAt: now,
     updatedAt: now,
-  };
+  }) as HomeItem;
 
   await setDoc(ref, updated, { merge: true });
 
-  await recordFirestoreMovement(uid, {
-    itemId: item.id,
-    itemCode: item.code,
-    itemName: item.name,
-    type: "restock",
-    quantityBefore: oldQty,
-    quantityChange: target - oldQty,
-    quantityAfter: target,
-    unit: item.unit,
-    reason: "ซื้อเติมเข้าบ้านเสร็จสมบูรณ์",
-  });
+  try {
+    await recordFirestoreMovement(uid, {
+      itemId: updated.id,
+      itemCode: updated.code || "ITM-0001",
+      itemName: updated.name,
+      type: "restock",
+      quantityBefore: oldQty,
+      quantityChange: target - oldQty,
+      quantityAfter: target,
+      unit: updated.unit || "ชิ้น",
+      reason: "ซื้อเติมเข้าบ้านเสร็จสมบูรณ์",
+    });
+  } catch (err) {
+    console.warn("Movement logging warning:", err);
+  }
 
   return updated;
 }
@@ -398,11 +417,11 @@ export async function recordFirestoreMovement(
 ): Promise<StockMovement> {
   const col = userMovementsCol(uid);
   const newRef = doc(col);
-  const data: StockMovement = {
+  const data = cleanFirestoreData({
     ...movement,
     id: newRef.id,
     createdAt: new Date().toISOString(),
-  };
+  }) as StockMovement;
   await setDoc(newRef, data);
   return data;
 }

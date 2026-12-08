@@ -480,55 +480,80 @@ export function AddItemModal({ open, onClose, initialItem }: AddItemModalProps) 
             </div>
           </div>
 
-          {/* Core Field 3: Quantity Stepper & Unit */}
-          <div className="grid grid-cols-2 gap-3 p-3 bg-[#FAF7F2] dark:bg-[#181614] rounded-2xl border border-[#EADBCE] dark:border-[#332E2A]">
-            {/* Quantity Stepper */}
-            <div>
-              <label className="block text-[11px] font-bold text-[#6E675F] dark:text-[#A8A199] mb-1">
-                จำนวนคงเหลือปัจจุบัน <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.max(0, Number(q) - 1))}
-                  className="w-9 h-9 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#25201C] flex items-center justify-center hover:bg-[#F5ECE3] active:scale-95 text-[#2D2926] dark:text-[#FAF7F2]"
+          {/* Core Field 3: Quantity Stepper, Unit & Alert Threshold */}
+          <div className="space-y-3 p-3 bg-[#FAF7F2] dark:bg-[#181614] rounded-2xl border border-[#EADBCE] dark:border-[#332E2A]">
+            <div className="grid grid-cols-2 gap-3">
+              {/* Quantity Stepper */}
+              <div>
+                <label className="block text-[11px] font-bold text-[#6E675F] dark:text-[#A8A199] mb-1">
+                  จำนวนคงเหลือปัจจุบัน <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(0, Number(q) - 1))}
+                    className="w-9 h-9 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#25201C] flex items-center justify-center hover:bg-[#F5ECE3] active:scale-95 text-[#2D2926] dark:text-[#FAF7F2]"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.max(0, Number(e.target.value)))}
+                    className="w-full text-center font-bold text-base py-1.5 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#1E1B18] text-[#2D2926] dark:text-[#FAF7F2] focus:outline-none focus:ring-1 focus:ring-[#C25E40]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Number(q) + 1)}
+                    className="w-9 h-9 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#25201C] flex items-center justify-center hover:bg-[#F5ECE3] active:scale-95 text-[#2D2926] dark:text-[#FAF7F2]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Unit */}
+              <div>
+                <label className="block text-[11px] font-bold text-[#6E675F] dark:text-[#A8A199] mb-1">
+                  หน่วยนับ
+                </label>
+                <select
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#1E1B18] text-xs font-semibold text-[#2D2926] dark:text-[#FAF7F2] focus:outline-none focus:ring-1 focus:ring-[#C25E40]"
                 >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(0, Number(e.target.value)))}
-                  className="w-full text-center font-bold text-base py-1.5 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#1E1B18] text-[#2D2926] dark:text-[#FAF7F2] focus:outline-none focus:ring-1 focus:ring-[#C25E40]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Number(q) + 1)}
-                  className="w-9 h-9 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#25201C] flex items-center justify-center hover:bg-[#F5ECE3] active:scale-95 text-[#2D2926] dark:text-[#FAF7F2]"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
+                  {DEFAULT_UNITS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            {/* Unit */}
-            <div>
-              <label className="block text-[11px] font-bold text-[#6E675F] dark:text-[#A8A199] mb-1">
-                หน่วยนับ
-              </label>
-              <select
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#D5C7B8] dark:border-[#403831] bg-white dark:bg-[#1E1B18] text-xs font-semibold text-[#2D2926] dark:text-[#FAF7F2] focus:outline-none focus:ring-1 focus:ring-[#C25E40]"
-              >
-                {DEFAULT_UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
+            {/* Min Stock Alert Level (Compact 1-tap selector) */}
+            <div className="pt-2 border-t border-[#EADBCE]/60 dark:border-[#332E2A] flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                ⚠️ เตือน &ldquo;ใกล้หมด&rdquo; เมื่อเหลือ ≤
+              </span>
+              <div className="flex items-center gap-1">
+                {[0, 1, 2, 3, 5].map((lv) => (
+                  <button
+                    key={lv}
+                    type="button"
+                    onClick={() => setMinStockLevel(lv)}
+                    className={`w-7 h-7 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
+                      minStockLevel === lv
+                        ? "bg-amber-500 text-white border-amber-500"
+                        : "bg-white dark:bg-[#1E1B18] text-[#6E675F] dark:text-[#A8A199] border-[#D5C7B8] dark:border-[#403831]"
+                    }`}
+                  >
+                    {lv}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
           </div>
 

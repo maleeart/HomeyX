@@ -52,25 +52,44 @@ export default function DashboardPage() {
   const [showInStockItems, setShowInStockItems] = useState(false);
   const [inStockSearch, setInStockSearch] = useState("");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
+  const [lowStockThreshold, setLowStockThreshold] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("homeyx_low_stock_threshold") || "auto";
+    }
+    return "auto";
+  });
 
-  // 1. Items completely OUT OF STOCK (quantity === 0 or marked in list with 0)
+  function handleChangeThreshold(val: string) {
+    setLowStockThreshold(val);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("homeyx_low_stock_threshold", val);
+    }
+  }
+
+  function getEffectiveMinLevel(item: { minStockLevel?: number }) {
+    return lowStockThreshold === "auto"
+      ? (item.minStockLevel ?? 1)
+      : Number(lowStockThreshold);
+  }
+
+  // 1. Items completely OUT OF STOCK (quantity === 0)
   const outOfStockItems = useMemo(() => {
     return items.filter((item) => item.quantity <= 0);
   }, [items]);
 
-  // 2. Items RUNNING LOW (quantity > 0 and quantity <= minStockLevel) or manually added to shopping list
+  // 2. Items RUNNING LOW (quantity > 0 and quantity <= effective threshold) or manually added to shopping list
   const lowStockItems = useMemo(() => {
     return items.filter(
-      (item) => item.quantity > 0 && (item.quantity <= item.minStockLevel || item.isInShoppingList)
+      (item) => item.quantity > 0 && (item.quantity <= getEffectiveMinLevel(item) || item.isInShoppingList)
     );
-  }, [items]);
+  }, [items, lowStockThreshold]);
 
   // 3. All items that need to be bought (Out of stock + Low stock + Explicitly in shopping list)
   const allNeededItems = useMemo(() => {
     return items.filter(
-      (item) => item.quantity <= 0 || item.quantity <= item.minStockLevel || item.isInShoppingList
+      (item) => item.quantity <= 0 || item.quantity <= getEffectiveMinLevel(item) || item.isInShoppingList
     );
-  }, [items]);
+  }, [items, lowStockThreshold]);
 
   // 4. Items marked as purchased in current shopping session
   const purchasedItems = useMemo(() => {
@@ -80,9 +99,9 @@ export default function DashboardPage() {
   // 5. Items that are well-stocked (for quick lookup in store)
   const wellStockedItems = useMemo(() => {
     return items.filter(
-      (item) => item.quantity > item.minStockLevel && !item.isInShoppingList
+      (item) => item.quantity > getEffectiveMinLevel(item) && !item.isInShoppingList
     );
-  }, [items]);
+  }, [items, lowStockThreshold]);
 
   // Filtered well-stocked items
   const filteredWellStocked = useMemo(() => {
@@ -345,17 +364,44 @@ export default function DashboardPage() {
       )}
 
       {/* SECTION 2: ⚠️ ของที่ใกล้หมด (ควรซื้อตุน) */}
-      {lowStockItems.length > 0 && (
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              <h2 className="text-sm font-black uppercase tracking-wider text-amber-800 dark:text-amber-400">
-                ใกล้หมดแล้ว ควรซื้อตุน ({lowStockItems.length})
-              </h2>
-            </div>
+      <div className="mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+            <h2 className="text-sm font-black uppercase tracking-wider text-amber-800 dark:text-amber-400">
+              ใกล้หมดแล้ว ควรซื้อตุน ({lowStockItems.length})
+            </h2>
           </div>
 
+          {/* Minimum Stock Threshold Selector */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-semibold text-[#78716A] dark:text-[#A8A199]">
+              เกณฑ์ขั้นต่ำ:
+            </span>
+            {[
+              { id: "auto", label: "ตามแต่ละชิ้น" },
+              { id: "1", label: "≤ 1" },
+              { id: "2", label: "≤ 2" },
+              { id: "3", label: "≤ 3" },
+              { id: "5", label: "≤ 5" },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleChangeThreshold(opt.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all active:scale-95 ${
+                  lowStockThreshold === opt.id
+                    ? "bg-amber-500 text-white border-amber-500 shadow-2xs"
+                    : "bg-white dark:bg-[#1E1B18] text-[#6E675F] dark:text-[#A8A199] border-[#EADBCE] dark:border-[#38332E] hover:border-amber-400"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {lowStockItems.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {lowStockItems.map((item) => {
               const buyQty = item.shoppingQuantity || (item.targetStockLevel ? Math.max(1, item.targetStockLevel - item.quantity) : 1);
@@ -408,8 +454,12 @@ export default function DashboardPage() {
               );
             })}
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="p-4 rounded-2xl bg-white/70 dark:bg-[#1E1B18]/60 border border-dashed border-[#EADBCE] dark:border-[#38332E] text-center text-xs text-[#78716A] dark:text-[#A8A199]">
+            ยังไม่มีของใช้ที่เหลือ{lowStockThreshold === "auto" ? "ต่ำกว่าเกณฑ์ที่ตั้งไว้" : ` ≤ ${lowStockThreshold} ชิ้น`}
+          </div>
+        )}
+      </div>
 
       {/* SECTION 3: 📦 เช็คสต๊อกของอื่นในบ้าน (Accordion / Expandable) */}
       <div className="mt-8 pt-6 border-t border-[#EADBCE] dark:border-[#38332E]">

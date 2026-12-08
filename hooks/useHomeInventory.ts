@@ -144,8 +144,8 @@ export function useAdjustStock() {
     mutationFn: async ({ id, delta, reason }: { id: string; delta: number; reason?: string }) => {
       if (isCloud && uid) {
         const updated = await adjustFirestoreStock(uid, id, delta, reason);
-        await adjustItemStock(id, delta, reason);
-        return updated;
+        const localUpdated = await adjustItemStock(id, delta, reason);
+        return updated ?? localUpdated;
       }
       return adjustItemStock(id, delta, reason);
     },
