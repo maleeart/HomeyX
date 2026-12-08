@@ -110,6 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch (err: any) {
           if (err?.code && err.code !== "auth/credential-already-in-use") {
             console.error("Redirect sign in error:", err);
+            toast.error(`เข้าสู่ระบบไม่สำเร็จ: ${err?.code || err?.message}`);
           }
         }
       }
@@ -138,12 +139,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Firebase not configured");
     }
 
+    const isSameOriginAuth =
+      typeof window !== "undefined" && auth.config.authDomain === window.location.hostname;
+    const isMobile =
+      typeof window !== "undefined" &&
+      (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "") ||
+        window.innerWidth <= 768);
+    const isStandalonePWA =
+      typeof window !== "undefined" &&
+      ((window.navigator as any).standalone === true ||
+        window.matchMedia("(display-mode: standalone)").matches);
+
     try {
       setLoading(true);
 
-      // Use signInWithPopup on both mobile & desktop:
-      // signInWithRedirect breaks on modern mobile browsers & PWA standalone mode
-      // due to third-party storage/cookie partitioning when authDomain differs from app origin.
+      // When authDomain is same-origin (homeyx.vercel.app) AND user is on mobile or PWA standalone,
+      // signInWithRedirect runs in-app on the same origin without window.opener issues.
+      if (isSameOriginAuth && (isMobile || isStandalonePWA)) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+
       const res = await signInWithPopup(auth, googleProvider);
       const savedHousehold = localStorage.getItem("homeyx_household_name") || "บ้านสุขสันต์";
       setFirebaseUser(res.user);
