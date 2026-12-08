@@ -5,22 +5,44 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  Boxes,
-  ShoppingCart,
   Sparkles,
-  ShieldCheck,
-  CheckCircle2,
-  ArrowRight,
   UserCheck,
   AlertCircle,
+  Mail,
+  Lock,
 } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, loginWithGoogle, loginAsGuest, isConfigured, initialized } = useAuth();
+  const {
+    user,
+    loginWithGoogle,
+    loginWithEmail,
+    registerWithEmail,
+    loginAsGuest,
+    isConfigured,
+    initialized,
+  } = useAuth();
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingGuest, setLoadingGuest] = useState(false);
+  const [loadingEmail, setLoadingEmail] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isRestrictedEnv, setIsRestrictedEnv] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const ua = navigator.userAgent || "";
+    const isInApp = /Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua);
+    const isIOSStandalone =
+      /iPhone|iPad|iPod/i.test(ua) &&
+      ((window.navigator as any).standalone === true ||
+        window.matchMedia("(display-mode: standalone)").matches);
+    setIsRestrictedEnv(isInApp || isIOSStandalone);
+  }, []);
 
   useEffect(() => {
     if (initialized && user) {
@@ -36,6 +58,22 @@ export default function LoginPage() {
     } catch {
       // toast already shown in hook
       setLoadingGoogle(false);
+    }
+  }
+
+  async function handleEmailSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    try {
+      setLoadingEmail(true);
+      if (isRegisterMode) {
+        await registerWithEmail(email, password);
+      } else {
+        await loginWithEmail(email, password);
+      }
+      router.replace("/dashboard");
+    } catch {
+      setLoadingEmail(false);
     }
   }
 
@@ -113,11 +151,26 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Google Sign In Button */}
+        {/* Sign In Buttons */}
         <div className="space-y-3">
+          {/* Notice for iOS PWA / In-app browser (LINE/FB) */}
+          {isRestrictedEnv && (
+            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-left text-[11px] text-[#8C6420] dark:text-[#FBBF24]">
+              <p className="font-bold flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>เปิดในโหมดเต็มจอ / แอพอื่น</span>
+              </p>
+              <p className="mt-0.5 leading-relaxed">
+                Google Login อาจติดข้อจำกัดระบบ (missing initial state) แนะนำกด{" "}
+                <strong>&ldquo;เข้าใช้งานทันที&rdquo;</strong> หรือ{" "}
+                <strong>&ldquo;เข้าสู่ระบบด้วยอีเมล&rdquo;</strong> แทนครับ
+              </p>
+            </div>
+          )}
+
           <button
             onClick={handleGoogleLogin}
-            disabled={loadingGoogle || loadingGuest}
+            disabled={loadingGoogle || loadingGuest || loadingEmail}
             className="w-full flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl bg-white dark:bg-[#2A2622] hover:bg-[#FAF7F2] dark:hover:bg-[#332E2A] text-[#2D2926] dark:text-[#FAF7F2] font-bold text-sm border-2 border-[#EADBCE] dark:border-[#403A34] shadow-xs active:scale-98 transition-all disabled:opacity-60"
           >
             {/* Google SVG Icon */}
@@ -142,17 +195,78 @@ export default function LoginPage() {
             <span>{loadingGoogle ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบด้วย Google"}</span>
           </button>
 
-          {/* Quick Start / Guest */}
+          {/* Quick Start / Guest (Cloud Sync — Zero Popup/Redirect) */}
           <button
             onClick={handleGuestLogin}
-            disabled={loadingGoogle || loadingGuest}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-[#78716A] dark:text-[#A8A199] hover:bg-[#FAF7F2] dark:hover:bg-[#262320] transition-colors disabled:opacity-60"
+            disabled={loadingGoogle || loadingGuest || loadingEmail}
+            className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#C25E40] hover:bg-[#D96E4C] text-white font-bold text-sm shadow-sm active:scale-98 transition-all disabled:opacity-60"
           >
-            <UserCheck className="w-3.5 h-3.5 text-[#C25E40]" />
+            <UserCheck className="w-4 h-4" />
             <span>
-              {loadingGuest ? "กำลังเชื่อมต่อ..." : "เข้าใช้งานทันที (เชื่อมต่อ Cloud Database)"}
+              {loadingGuest ? "กำลังเชื่อมต่อ..." : "เข้าใช้งานทันที (ซิงค์ Cloud อัตโนมัติ)"}
             </span>
           </button>
+
+          {/* Toggle Email Login */}
+          <button
+            type="button"
+            onClick={() => setShowEmailForm((v) => !v)}
+            className="w-full flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-[#78716A] dark:text-[#A8A199] hover:bg-[#FAF7F2] dark:hover:bg-[#262320] transition-colors"
+          >
+            <Mail className="w-3.5 h-3.5 text-[#C25E40]" />
+            <span>{showEmailForm ? "ซ่อนฟอร์มอีเมล" : "เข้าสู่ระบบ / สมัครด้วยอีเมล"}</span>
+          </button>
+
+          {showEmailForm && (
+            <form
+              onSubmit={handleEmailSubmit}
+              className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-[#24201C] border border-[#EADBCE] dark:border-[#38332E] space-y-2.5 text-left"
+            >
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[#A8A199] absolute left-3 top-3" />
+                <input
+                  type="email"
+                  required
+                  placeholder="อีเมลของคุณ (เช่น name@email.com)"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input-field pl-9"
+                />
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A8A199] absolute left-3 top-3" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input-field pl-9"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loadingEmail}
+                className="w-full py-2.5 rounded-xl bg-[#2D2926] dark:bg-[#FAF7F2] text-white dark:text-[#2D2926] text-xs font-bold hover:opacity-90 active:scale-98 transition-all disabled:opacity-60"
+              >
+                {loadingEmail
+                  ? "กำลังดำเนินการ..."
+                  : isRegisterMode
+                  ? "สมัครสมาชิก & เข้าใช้งาน"
+                  : "เข้าสู่ระบบด้วยอีเมล"}
+              </button>
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setIsRegisterMode((r) => !r)}
+                  className="text-[11px] font-semibold text-[#C25E40] hover:underline"
+                >
+                  {isRegisterMode ? "มีบัญชีอยู่แล้ว? เข้าสู่ระบบ" : "ยังไม่มีบัญชี? สมัครสมาชิกใหม่"}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* Configuration Notice if not yet configured */}

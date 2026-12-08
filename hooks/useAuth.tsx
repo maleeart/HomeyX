@@ -7,6 +7,9 @@ import {
   signInWithPopup,
   signInWithRedirect,
   signInAnonymously,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
   getRedirectResult,
   signOut,
   onAuthStateChanged,
@@ -22,6 +25,8 @@ interface AuthContextType {
   isGuest: boolean;
   isConfigured: boolean;
   loginWithGoogle: () => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
   loginAsGuest: (name?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateHouseholdName: (name: string) => void;
@@ -37,6 +42,8 @@ const AuthContext = createContext<AuthContextType>({
   isGuest: false,
   isConfigured: false,
   loginWithGoogle: async () => {},
+  loginWithEmail: async () => {},
+  registerWithEmail: async () => {},
   loginAsGuest: async () => {},
   logout: async () => {},
   updateHouseholdName: () => {},
@@ -153,8 +160,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       toast.success(`ยินดีต้อนรับ ${res.user.displayName || "เข้าสู่ระบบ"}!`);
     } catch (err: any) {
       console.error("Google sign in error:", err);
-      // Fallback to redirect only if popup was blocked by browser
-      if (err?.code === "auth/popup-blocked") {
+      const isSameOriginAuth =
+        typeof window !== "undefined" && auth.config.authDomain === window.location.hostname;
+
+      // Only fallback to redirect if authDomain is same-origin (proxied),
+      // otherwise cross-origin redirect triggers "missing initial state" on mobile/PWA.
+      if (err?.code === "auth/popup-blocked" && isSameOriginAuth) {
         try {
           await signInWithRedirect(auth, googleProvider);
           return;
@@ -162,8 +173,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.error("Fallback redirect sign in error:", redirectErr);
         }
       }
-      if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
+
+      if (err?.code === "auth/popup-blocked") {
+        toast.error("เบราว์เซอร์บล็อกหน้าต่าง Google Login กรุณาลองเข้าสู่ระบบด้วยอีเมล หรือเปิดผ่าน Safari/Chrome ปกติ");
+      } else if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
+        toast.error(`เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองเข้าสู่ระบบด้วยอีเมลหรือเข้าใช้งานทันที`);
+      }
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loginWithEmail(email: string, password: string) {
+    if (!isFirebaseConfigured) {
+      toast.error("ยังไม่ได้ตั้งค่า Firebase ในระบบ");
+      throw new Error("Firebase not configured");
+    }
+    try {
+      setLoading(true);
+      const res = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const savedHousehold = localStorage.getItem("homeyx_household_name") || "บ้านสุขสันต์";
+      setFirebaseUser(res.user);
+      setIsGuest(false);
+      setUser({
+        uid: res.user.uid,
+        email: res.user.email || email.trim(),
+        displayName: res.user.displayName || email.split("@")[0] || "สมาชิกในบ้าน",
+        photoURL: res.user.photoURL || undefined,
+        householdName: savedHousehold,
+        role: "owner",
+      });
+      localStorage.removeItem(GUEST_STORAGE_KEY);
+      toast.success(`ยินดีต้อนรับ ${res.user.displayName || email.split("@")[0]}!`);
+    } catch (err: any) {
+      console.error("Email sign in error:", err);
+      if (err?.code === "auth/invalid-credential" || err?.code === "auth/wrong-password" || err?.code === "auth/user-not-found") {
+        toast.error("อีเมลหรือรหัสผ่านไม่ถูกต้อง");
+      } else if (err?.code === "auth/operation-not-allowed") {
+        toast.error("ยังไม่ได้เปิดใช้งานระบบอีเมลใน Firebase Console");
+      } else {
         toast.error(`เข้าสู่ระบบไม่สำเร็จ: ${err?.message || err?.code}`);
+      }
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function registerWithEmail(email: string, password: string, displayName?: string) {
+    if (!isFirebaseConfigured) {
+      toast.error("ยังไม่ได้ตั้งค่า Firebase ในระบบ");
+      throw new Error("Firebase not configured");
+    }
+    try {
+      setLoading(true);
+      const res = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const finalName = displayName?.trim() || email.split("@")[0] || "สมาชิกในบ้าน";
+      try {
+        await updateProfile(res.user, { displayName: finalName });
+      } catch {
+        // ignore profile update error
+      }
+      const savedHousehold = localStorage.getItem("homeyx_household_name") || "บ้านสุขสันต์";
+      setFirebaseUser(res.user);
+      setIsGuest(false);
+      setUser({
+        uid: res.user.uid,
+        email: res.user.email || email.trim(),
+        displayName: finalName,
+        householdName: savedHousehold,
+        role: "owner",
+      });
+      localStorage.removeItem(GUEST_STORAGE_KEY);
+      toast.success(`สร้างบัญชีและเข้าสู่ระบบสำเร็จ!`);
+    } catch (err: any) {
+      console.error("Email register error:", err);
+      if (err?.code === "auth/email-already-in-use") {
+        toast.error("อีเมลนี้มีบัญชีอยู่แล้ว กรุณากดเข้าสู่ระบบ");
+      } else if (err?.code === "auth/weak-password") {
+        toast.error("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
+      } else if (err?.code === "auth/operation-not-allowed") {
+        toast.error("ยังไม่ได้เปิดใช้งานระบบอีเมลใน Firebase Console");
+      } else {
+        toast.error(`สมัครสมาชิกไม่สำเร็จ: ${err?.message || err?.code}`);
       }
       throw err;
     } finally {
@@ -237,6 +330,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isGuest,
         isConfigured: isFirebaseConfigured,
         loginWithGoogle,
+        loginWithEmail,
+        registerWithEmail,
         loginAsGuest,
         logout,
         updateHouseholdName,

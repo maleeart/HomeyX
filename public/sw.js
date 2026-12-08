@@ -1,5 +1,5 @@
 // HomeyX Lightweight PWA Service Worker
-const CACHE_NAME = "homeyx-cache-v1";
+const CACHE_NAME = "homeyx-cache-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
@@ -40,12 +40,15 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
 
-  // Skip Firestore, Google Auth, external APIs, and Next.js hot reload
+  // Skip Firestore, Google Auth, external APIs, Firebase auth handler, and Next.js API
   if (
     url.hostname.includes("firestore.googleapis.com") ||
     url.hostname.includes("identitytoolkit.googleapis.com") ||
     url.hostname.includes("firebase") ||
     url.hostname.includes("apis.google.com") ||
+    url.hostname.includes("accounts.google.com") ||
+    url.pathname.startsWith("/__/auth/") ||
+    url.pathname.startsWith("/__/firebase/") ||
     url.pathname.startsWith("/api/")
   ) {
     return;
