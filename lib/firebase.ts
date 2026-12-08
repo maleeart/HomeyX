@@ -12,9 +12,14 @@ export const isFirebaseConfigured = Boolean(
   !apiKey.includes("Dummy")
 );
 
+const resolvedAuthDomain =
+  typeof window !== "undefined" && window.location.hostname === "homeyx.vercel.app"
+    ? "homeyx.vercel.app"
+    : process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "homeyx-demo.firebaseapp.com";
+
 const firebaseConfig = {
   apiKey: apiKey || "AIzaSyDummyKeyForInitialSetupHomeyX",
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "homeyx-demo.firebaseapp.com",
+  authDomain: resolvedAuthDomain,
   projectId: projectId || "homeyx-demo",
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "homeyx-demo.appspot.com",
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "000000000000",

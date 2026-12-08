@@ -37,11 +37,7 @@ export default function LoginPage() {
     if (typeof window === "undefined") return;
     const ua = navigator.userAgent || "";
     const isInApp = /Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua);
-    const isIOSStandalone =
-      /iPhone|iPad|iPod/i.test(ua) &&
-      ((window.navigator as any).standalone === true ||
-        window.matchMedia("(display-mode: standalone)").matches);
-    setIsRestrictedEnv(isInApp || isIOSStandalone);
+    setIsRestrictedEnv(isInApp);
   }, []);
 
   useEffect(() => {
@@ -153,17 +149,16 @@ export default function LoginPage() {
 
         {/* Sign In Buttons */}
         <div className="space-y-3">
-          {/* Notice for iOS PWA / In-app browser (LINE/FB) */}
+          {/* Notice for In-app browser (LINE/FB/IG) */}
           {isRestrictedEnv && (
             <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-left text-[11px] text-[#8C6420] dark:text-[#FBBF24]">
               <p className="font-bold flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>เปิดในโหมดเต็มจอ / แอพอื่น</span>
+                <span>กำลังเปิดผ่านเบราว์เซอร์ในแอพ (LINE / Facebook)</span>
               </p>
               <p className="mt-0.5 leading-relaxed">
-                Google Login อาจติดข้อจำกัดระบบ (missing initial state) แนะนำกด{" "}
-                <strong>&ldquo;เข้าใช้งานทันที&rdquo;</strong> หรือ{" "}
-                <strong>&ldquo;เข้าสู่ระบบด้วยอีเมล&rdquo;</strong> แทนครับ
+                Google ไม่อนุญาตให้ล็อกอินผ่านเบราว์เซอร์ในแอพ แนะนำกด{" "}
+                <strong>&ldquo;เข้าใช้งานทันที&rdquo;</strong> หรือเปิดลิงก์นี้ใน Safari/Chrome ครับ
               </p>
             </div>
           )}
