@@ -20,10 +20,11 @@ export default function LoginPage() {
   const router = useRouter();
   const { user, loginWithGoogle, loginAsGuest, isConfigured, initialized } = useAuth();
   const [loadingGoogle, setLoadingGoogle] = useState(false);
+  const [loadingGuest, setLoadingGuest] = useState(false);
 
   useEffect(() => {
     if (initialized && user) {
-      router.push("/dashboard");
+      router.replace("/dashboard");
     }
   }, [user, initialized, router]);
 
@@ -31,16 +32,21 @@ export default function LoginPage() {
     try {
       setLoadingGoogle(true);
       await loginWithGoogle();
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } catch {
       // toast already shown in hook
       setLoadingGoogle(false);
     }
   }
 
-  function handleGuestLogin() {
-    loginAsGuest("เจ้าของบ้าน (Guest Mode)");
-    router.push("/dashboard");
+  async function handleGuestLogin() {
+    try {
+      setLoadingGuest(true);
+      await loginAsGuest("เจ้าของบ้าน (Guest Mode)");
+      router.replace("/dashboard");
+    } catch {
+      setLoadingGuest(false);
+    }
   }
 
   if (initialized && user) {
@@ -111,7 +117,7 @@ export default function LoginPage() {
         <div className="space-y-3">
           <button
             onClick={handleGoogleLogin}
-            disabled={loadingGoogle}
+            disabled={loadingGoogle || loadingGuest}
             className="w-full flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl bg-white dark:bg-[#2A2622] hover:bg-[#FAF7F2] dark:hover:bg-[#332E2A] text-[#2D2926] dark:text-[#FAF7F2] font-bold text-sm border-2 border-[#EADBCE] dark:border-[#403A34] shadow-xs active:scale-98 transition-all disabled:opacity-60"
           >
             {/* Google SVG Icon */}
@@ -139,10 +145,13 @@ export default function LoginPage() {
           {/* Quick Start / Guest */}
           <button
             onClick={handleGuestLogin}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-[#78716A] dark:text-[#A8A199] hover:bg-[#FAF7F2] dark:hover:bg-[#262320] transition-colors"
+            disabled={loadingGoogle || loadingGuest}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-[#78716A] dark:text-[#A8A199] hover:bg-[#FAF7F2] dark:hover:bg-[#262320] transition-colors disabled:opacity-60"
           >
             <UserCheck className="w-3.5 h-3.5 text-[#C25E40]" />
-            <span>เข้าใช้งานทันที (เชื่อมต่อ Cloud Database)</span>
+            <span>
+              {loadingGuest ? "กำลังเชื่อมต่อ..." : "เข้าใช้งานทันที (เชื่อมต่อ Cloud Database)"}
+            </span>
           </button>
         </div>
 

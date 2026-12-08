@@ -15,7 +15,7 @@ export default function DashboardLayout({
 
   useEffect(() => {
     if (initialized && !user) {
-      router.push("/login");
+      router.replace("/login");
     }
   }, [user, initialized, router]);
 

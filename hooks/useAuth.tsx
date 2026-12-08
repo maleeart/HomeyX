@@ -12,17 +12,7 @@ import {
   onAuthStateChanged,
   User as FirebaseUser,
 } from "firebase/auth";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-
-function isMobileOrTouch(): boolean {
-  if (typeof window === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-  const isTouch = "ontouchstart" in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
-  const isSmallScreen = window.innerWidth <= 768;
-  return isMobileUA || Boolean(isTouch && isSmallScreen);
-}
 
 interface AuthContextType {
   user: HomeyUser | null;
@@ -32,7 +22,7 @@ interface AuthContextType {
   isGuest: boolean;
   isConfigured: boolean;
   loginWithGoogle: () => Promise<void>;
-  loginAsGuest: (name?: string) => void;
+  loginAsGuest: (name?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateHouseholdName: (name: string) => void;
 }
@@ -47,7 +37,7 @@ const AuthContext = createContext<AuthContextType>({
   isGuest: false,
   isConfigured: false,
   loginWithGoogle: async () => {},
-  loginAsGuest: () => {},
+  loginAsGuest: async () => {},
   logout: async () => {},
   updateHouseholdName: () => {},
 });
@@ -60,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isGuest, setIsGuest] = useState(false);
 
   useEffect(() => {
-    // 1. Check for guest session first if no firebase credentials
+    let active = true;
     const savedGuest = localStorage.getItem(GUEST_STORAGE_KEY);
     const savedHousehold = localStorage.getItem("homeyx_household_name") || "บ้านสุขสันต์";
 
@@ -80,46 +70,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 2. Check for redirect login result (mobile flow)
-    if (isFirebaseConfigured) {
-      getRedirectResult(auth)
-        .then((res) => {
-          if (res?.user) {
+    const applyFirebaseUser = (fUser: FirebaseUser | null) => {
+      if (!active) return;
+      setFirebaseUser(fUser);
+      if (fUser) {
+        setIsGuest(false);
+        setUser({
+          uid: fUser.uid,
+          email: fUser.email || "user@google.com",
+          displayName: fUser.displayName || "สมาชิกในบ้าน",
+          photoURL: fUser.photoURL || undefined,
+          householdName: localStorage.getItem("homeyx_household_name") || savedHousehold,
+          role: "owner",
+        });
+        localStorage.removeItem(GUEST_STORAGE_KEY);
+      } else if (!localStorage.getItem(GUEST_STORAGE_KEY)) {
+        setUser(null);
+      }
+    };
+
+    let unsub: (() => void) | undefined;
+
+    const initAuth = async () => {
+      // Wait for any pending redirect result before finalizing initialization
+      if (isFirebaseConfigured) {
+        try {
+          const res = await getRedirectResult(auth);
+          if (res?.user && active) {
+            applyFirebaseUser(res.user);
             toast.success(`ยินดีต้อนรับ ${res.user.displayName || "เข้าสู่ระบบ"}!`);
           }
-        })
-        .catch((err: any) => {
+        } catch (err: any) {
           if (err?.code && err.code !== "auth/credential-already-in-use") {
             console.error("Redirect sign in error:", err);
           }
-        });
-    }
-
-    // 3. Listen to real Firebase Auth
-    try {
-      const unsub = onAuthStateChanged(auth, (fUser) => {
-        setFirebaseUser(fUser);
-        if (fUser) {
-          setIsGuest(false);
-          setUser({
-            uid: fUser.uid,
-            email: fUser.email || "user@google.com",
-            displayName: fUser.displayName || "สมาชิกในบ้าน",
-            photoURL: fUser.photoURL || undefined,
-            householdName: savedHousehold,
-            role: "owner",
-          });
-          localStorage.removeItem(GUEST_STORAGE_KEY);
-        } else if (!savedGuest) {
-          // If not guest and not firebase user
-          setUser(null);
         }
-        setInitialized(true);
-      });
-      return () => unsub();
-    } catch {
-      setInitialized(true);
-    }
+      }
+
+      try {
+        unsub = onAuthStateChanged(auth, (fUser) => {
+          applyFirebaseUser(fUser);
+          if (active) setInitialized(true);
+        });
+      } catch {
+        if (active) setInitialized(true);
+      }
+    };
+
+    initAuth();
+
+    return () => {
+      active = false;
+      if (unsub) unsub();
+    };
   }, []);
 
   async function loginWithGoogle() {
@@ -128,24 +131,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Firebase not configured");
     }
 
-    const isMobile = isMobileOrTouch();
-
     try {
       setLoading(true);
 
-      // On mobile / touch screen: Use redirect for seamless in-app experience without opening new tabs/windows
-      if (isMobile) {
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      }
-
-      // On desktop: Popup window is standard and non-disruptive
+      // Use signInWithPopup on both mobile & desktop:
+      // signInWithRedirect breaks on modern mobile browsers & PWA standalone mode
+      // due to third-party storage/cookie partitioning when authDomain differs from app origin.
       const res = await signInWithPopup(auth, googleProvider);
+      const savedHousehold = localStorage.getItem("homeyx_household_name") || "บ้านสุขสันต์";
+      setFirebaseUser(res.user);
+      setIsGuest(false);
+      setUser({
+        uid: res.user.uid,
+        email: res.user.email || "user@google.com",
+        displayName: res.user.displayName || "สมาชิกในบ้าน",
+        photoURL: res.user.photoURL || undefined,
+        householdName: savedHousehold,
+        role: "owner",
+      });
+      localStorage.removeItem(GUEST_STORAGE_KEY);
       toast.success(`ยินดีต้อนรับ ${res.user.displayName || "เข้าสู่ระบบ"}!`);
     } catch (err: any) {
       console.error("Google sign in error:", err);
-      // Fallback to redirect if popup was blocked by browser
-      if (err?.code === "auth/popup-blocked" || err?.code === "auth/cancelled-popup-request") {
+      // Fallback to redirect only if popup was blocked by browser
+      if (err?.code === "auth/popup-blocked") {
         try {
           await signInWithRedirect(auth, googleProvider);
           return;
@@ -153,14 +162,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.error("Fallback redirect sign in error:", redirectErr);
         }
       }
-      if (err?.code !== "auth/popup-closed-by-user") {
+      if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
         toast.error(`เข้าสู่ระบบไม่สำเร็จ: ${err?.message || err?.code}`);
       }
       throw err;
     } finally {
-      if (!isMobile) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }
 
